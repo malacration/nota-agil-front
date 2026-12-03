@@ -20,42 +20,57 @@ jobs:
         with:
           persist-credentials: false
 
-      # Fails the job on any secret, or on any fixable HIGH/CRITICAL vulnerability
-      # in package-lock.json. The trivy-action caches its vulnerability DB itself
-      # (input `cache`, default true), so the DB is not downloaded in full every run.
-      - name: Scan for secrets and vulnerable dependencies
+      # Secret gate: NO severity filter (trivy's severity filter also applies to
+      # secrets, and several real secret rules are MEDIUM/LOW). Output is limited to
+      # rule/severity/file/line: no code context, and nothing is uploaded.
+      - name: Secret scan (gate)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          scanners: secret,vuln
+          scanners: secret
+          # DB cache kept outside the checkout so no workspace path is excluded
+          cache-dir: ${{ runner.temp }}/trivy
+          format: template
+          template: '{{- range $r := . }}{{- range $r.Secrets }}{{ .RuleID }} [{{ .Severity }}] {{ $r.Target }}:{{ .StartLine }}{{ "\n" }}{{- end }}{{- end }}'
+          exit-code: '1'
+
+      # Vulnerability gate: fixable HIGH/CRITICAL findings in package-lock.json.
+      # The action caches the trivy DB (actions/cache, daily key) in cache-dir.
+      - name: Vulnerability scan (gate)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          # the action keeps its DB cache inside the workspace; do not scan it
-          skip-dirs: .cache/trivy
+          cache-dir: ${{ runner.temp }}/trivy
           format: table
           exit-code: '1'
 
-      - name: Generate security report (JSON)
-        if: ${{ always() }}
+      - name: Generate vulnerability report (JSON)
+        if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          scanners: secret,vuln
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          skip-dirs: .cache/trivy
+          cache-dir: ${{ runner.temp }}/trivy
           format: json
-          output: trivy-report.json
+          output: ${{ runner.temp }}/trivy-vuln-report.json
           exit-code: '0'
 
-      - name: Upload security report
-        if: ${{ always() }}
+      # Vulnerability report only; secret-scan results are never uploaded.
+      - name: Upload vulnerability report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-report
-          path: trivy-report.json
+          name: trivy-vuln-report
+          path: ${{ runner.temp }}/trivy-vuln-report.json
           if-no-files-found: warn
           retention-days: 50
 
