@@ -26,7 +26,6 @@
         "keycloak-angular": "^20.1.0",
         "keycloak-js": "^26.2.4",
         "ngx-highlightjs": "^14.0.1",
-        "primeclt": "^0.1.5",
         "primeicons": "^7.0.0",
         "primeng": "^20",
         "rxjs": "~7.8.2",
@@ -53,7 +52,13 @@
         "karma-jasmine-html-reporter": "~2.1.0",
         "postcss": "^8.5.6",
         "prettier": "^3.6.2",
+        "primeclt": "^0.1.5",
         "tailwindcss": "^4.1.11",
         "typescript": "~5.8.3"
+    },
+    "overrides": {
+        "@angular/cdk": {
+            "parse5": "8.0.0"
+        }
     }
 }
