@@ -11,8 +11,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Dependencias: dependency-review.yml (GitHub Advisory Database) e alertas do Dependabot.
   security:
-    name: Security scan (secrets + dependencies)
+    name: Security scan (secrets)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,45 +35,6 @@ jobs:
           format: template
           template: '{{- range $r := . }}{{- range $r.Secrets }}{{ .RuleID }} [{{ .Severity }}] {{ $r.Target }}:{{ .StartLine }}{{ "\n" }}{{- end }}{{- end }}'
           exit-code: '1'
-
-      # Vulnerability gate: fixable HIGH/CRITICAL findings in package-lock.json.
-      # The action caches the trivy DB (actions/cache, daily key) in cache-dir.
-      - name: Vulnerability scan (gate)
-        if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          cache-dir: ${{ runner.temp }}/trivy
-          format: table
-          exit-code: '1'
-
-      - name: Generate vulnerability report (JSON)
-        if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          cache-dir: ${{ runner.temp }}/trivy
-          format: json
-          output: ${{ runner.temp }}/trivy-vuln-report.json
-          exit-code: '0'
-
-      # Vulnerability report only; secret-scan results are never uploaded.
-      - name: Upload vulnerability report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-vuln-report
-          path: ${{ runner.temp }}/trivy-vuln-report.json
-          if-no-files-found: warn
-          retention-days: 50
 
   build:
     name: Install and production build
